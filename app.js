@@ -357,6 +357,18 @@ $('#listing-form').addEventListener('submit', async e => {
   } catch (err) { showError('#modal-error', err.message); }
 });
 
+// Mostrar/ocultar senha
+document.querySelectorAll('.toggle-password').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const input = btn.parentElement.querySelector('input');
+    const showing = input.type === 'text';
+    input.type = showing ? 'password' : 'text';
+    btn.textContent = showing ? 'Mostrar' : 'Ocultar';
+    btn.setAttribute('aria-label', showing ? 'Mostrar senha' : 'Ocultar senha');
+    input.focus();
+  });
+});
+
 // ---------- Início ----------
 (async () => {
   try {
