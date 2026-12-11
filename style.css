@@ -177,3 +177,17 @@ label input, label select, label textarea { margin-top: 6px; font-weight: 400; }
   border: 1px solid #c4ced8; border-radius: 10px; background: #fff; color: #334155;
 }
 .type-toggle input:checked + span { background: #14532d; border-color: #14532d; color: #fff; }
+
+.topbar-actions { display: flex; gap: 8px; align-items: center; }
+.bell { position: relative; font-size: 18px; padding: 8px 12px; }
+.bell-badge {
+  position: absolute; top: -4px; right: -4px; background: #dc2626; color: #fff;
+  font-size: 11px; font-weight: 800; min-width: 18px; height: 18px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center; padding: 0 4px;
+}
+.notification {
+  padding: 12px 4px; border-bottom: 1px solid #e2e8f0; font-size: 15px;
+}
+.notification.unread { font-weight: 700; }
+.notification .when { display: block; color: #64748b; font-size: 12px; font-weight: 400; margin-top: 3px; }
+.notifications-empty { color: #64748b; padding: 12px 4px; }
