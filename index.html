@@ -23,7 +23,7 @@
       <input name="matricula" autocomplete="username" required>
     </label>
     <label>Senha
-      <input name="password" type="password" autocomplete="current-password" required>
+      <span class="password-wrap"><input name="password" type="password" autocomplete="current-password" required><button class="toggle-password" type="button" aria-label="Mostrar senha">Mostrar</button></span>
     </label>
     <button class="primary" type="submit">Entrar</button>
   </form>
@@ -36,7 +36,7 @@
       <input name="matricula" autocomplete="username" required>
     </label>
     <label>Senha
-      <input name="password" type="password" autocomplete="new-password" minlength="4" required>
+      <span class="password-wrap"><input name="password" type="password" autocomplete="new-password" minlength="4" required><button class="toggle-password" type="button" aria-label="Mostrar senha">Mostrar</button></span>
     </label>
     <button class="primary" type="submit">Criar conta e entrar</button>
   </form>
