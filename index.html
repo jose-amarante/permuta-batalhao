@@ -51,7 +51,10 @@
       <h1>Permuta do Batalhão</h1>
       <p id="who" class="who"></p>
     </div>
-    <button id="logout-btn" class="ghost" type="button">Sair</button>
+    <div class="topbar-actions">
+      <button id="bell-btn" class="ghost bell" type="button" aria-label="Notificações">🔔<span id="bell-badge" class="bell-badge hidden"></span></button>
+      <button id="logout-btn" class="ghost" type="button">Sair</button>
+    </div>
   </header>
 
   <nav class="tabs">
@@ -164,6 +167,18 @@
         <button class="primary" type="submit">Publicar</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- Notificações -->
+<div id="notifications-modal" class="modal hidden">
+  <div class="modal-box">
+    <h2>Notificações</h2>
+    <div id="notifications-list"></div>
+    <div class="detail-actions">
+      <button id="enable-browser-notifications" class="btn-neutral hidden" type="button">Ativar avisos do navegador</button>
+      <button id="notifications-close" class="ghost" type="button">Fechar</button>
+    </div>
   </div>
 </div>
 
