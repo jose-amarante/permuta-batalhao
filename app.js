@@ -138,8 +138,7 @@ function visibleListings() {
     } else {
       if (l.category !== activeTab) return false;
       if (l.status === 'fechado') return false;
-      // cancelado só aparece para o dono, para poder reabrir
-      if (l.status === 'cancelado' && !l.mine) return false;
+      if (l.status === 'cancelado') return false;
     }
     if (shift && l.shift !== shift) return false;
     if (q && !(l.ownerName.toLowerCase().includes(q) || (l.note || '').toLowerCase().includes(q))) return false;
@@ -174,8 +173,6 @@ function cardHtml(l) {
   let statusInfo = '';
   if (l.status === 'fechado') {
     statusInfo = `<p class="closed-info">Fechado com ${esc(l.closedByName)} por ${money(l.closedPrice)}</p>`;
-  } else if (l.status === 'cancelado') {
-    statusInfo = '<p class="cancelled-info">Anúncio cancelado</p>';
   }
 
   let actions = '';
@@ -191,12 +188,7 @@ function cardHtml(l) {
   } else if (l.mine && l.status === 'aberto') {
     actions = `<div class="card-actions">
       <button class="btn-neutral" data-action="edit" data-id="${l.id}" type="button">Editar anúncio</button>
-      <button class="btn-danger" data-action="cancel" data-id="${l.id}" type="button">Cancelar anúncio</button>
-    </div>`;
-  } else if (l.mine && l.status === 'cancelado') {
-    actions = `<div class="card-actions">
-      <button class="btn-neutral" data-action="edit" data-id="${l.id}" type="button">Editar anúncio</button>
-      <button class="btn-neutral" data-action="reopen" data-id="${l.id}" type="button">Reabrir anúncio</button>
+      <button class="btn-danger" data-action="delete" data-id="${l.id}" type="button">Excluir anúncio</button>
     </div>`;
   }
 
@@ -273,11 +265,9 @@ $('#cards').addEventListener('click', async e => {
     } else if (action === 'edit') {
       openEditModal(id);
       return;
-    } else if (action === 'cancel') {
-      if (!confirm('Cancelar seu anúncio?')) return;
-      await api(`/api/listings/${id}/cancel`, { method: 'POST' });
-    } else if (action === 'reopen') {
-      await api(`/api/listings/${id}/reopen`, { method: 'POST' });
+    } else if (action === 'delete') {
+      if (!confirm('Excluir seu anúncio? Ele some de vez.')) return;
+      await api(`/api/listings/${id}`, { method: 'DELETE' });
     } else if (action === 'proposal-accept') {
       if (!confirm('Aceitar esta proposta e fechar a permuta?')) return;
       await api(`/api/proposals/${id}/accept`, { method: 'POST' });
