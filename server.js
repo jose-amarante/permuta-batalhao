@@ -114,7 +114,7 @@ function seedExamples() {
 }
 
 loadDb();
-seedExamples();
+// Exemplos desativados a pedido do José (2026-12-11): o app começa limpo.
 
 // ---------- Autenticação ----------
 app.post('/api/register', (req, res) => {
@@ -259,6 +259,35 @@ app.post('/api/listings/:id/reopen', requireAuth, (req, res) => {
     return res.status(409).json({ error: 'Só anúncio cancelado pode ser reaberto.' });
   }
   listing.status = 'aberto';
+  saveDb();
+  res.json({ listing: listingView(listing, req.user) });
+});
+
+// Editar o próprio anúncio (data, turno, preço e observação)
+app.put('/api/listings/:id', requireAuth, (req, res) => {
+  const listing = findListing(req, res);
+  if (!listing) return;
+  if (listing.ownerId !== req.user.id) {
+    return res.status(403).json({ error: 'Só o dono pode editar o anúncio.' });
+  }
+  if (listing.status === 'fechado') {
+    return res.status(409).json({ error: 'Permuta já fechada não pode ser editada.' });
+  }
+  const date = String(req.body.date || '').trim();
+  const shift = String(req.body.shift || '').trim();
+  const price = Number(req.body.price);
+  const note = String(req.body.note || '').trim().slice(0, 280);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return res.status(400).json({ error: 'Informe a data do serviço.' });
+  }
+  if (!shift) return res.status(400).json({ error: 'Informe o turno ou horário.' });
+  if (!Number.isFinite(price) || price < 0) {
+    return res.status(400).json({ error: 'Informe um preço válido em R$.' });
+  }
+  listing.date = date;
+  listing.shift = shift;
+  listing.price = price;
+  listing.note = note;
   saveDb();
   res.json({ listing: listingView(listing, req.user) });
 });
