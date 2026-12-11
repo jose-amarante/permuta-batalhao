@@ -111,3 +111,10 @@ label input, label select, label textarea { margin-top: 6px; font-weight: 400; }
 .modal-box h2 { margin-bottom: 16px; font-size: 20px; }
 .modal-actions { display: flex; gap: 8px; margin-top: 6px; }
 .modal-actions button { flex: 1; }
+
+.password-wrap { display: flex; gap: 8px; margin-top: 6px; }
+.password-wrap input { margin-top: 0; flex: 1; }
+.toggle-password {
+  background: #eef2f6; color: #334155; border: 1px solid #c4ced8;
+  border-radius: 10px; padding: 0 14px; font-size: 14px; font-weight: 600;
+}
