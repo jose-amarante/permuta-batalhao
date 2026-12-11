@@ -179,10 +179,12 @@ function cardHtml(l) {
     </div>`;
   } else if (l.mine && l.status === 'aberto') {
     actions = `<div class="card-actions">
+      <button class="btn-neutral" data-action="edit" data-id="${l.id}" type="button">Editar anúncio</button>
       <button class="btn-danger" data-action="cancel" data-id="${l.id}" type="button">Cancelar anúncio</button>
     </div>`;
   } else if (l.mine && l.status === 'cancelado') {
     actions = `<div class="card-actions">
+      <button class="btn-neutral" data-action="edit" data-id="${l.id}" type="button">Editar anúncio</button>
       <button class="btn-neutral" data-action="reopen" data-id="${l.id}" type="button">Reabrir anúncio</button>
     </div>`;
   }
@@ -241,6 +243,9 @@ $('#cards').addEventListener('click', async e => {
       const price = Number(document.getElementById('negotiate-input-' + id).value);
       if (!Number.isFinite(price) || price < 0) { showError('#app-error', 'Informe um valor válido para a proposta.'); return; }
       await api(`/api/listings/${id}/proposals`, { method: 'POST', body: JSON.stringify({ price }) });
+    } else if (action === 'edit') {
+      openEditModal(id);
+      return;
     } else if (action === 'cancel') {
       if (!confirm('Cancelar seu anúncio?')) return;
       await api(`/api/listings/${id}/cancel`, { method: 'POST' });
@@ -268,12 +273,38 @@ $('#clear-examples').addEventListener('click', async () => {
 function openModal(category) {
   const form = $('#listing-form');
   form.reset();
+  delete form.dataset.editingId;
+  form.querySelector('button[type="submit"]').textContent = 'Publicar';
   form.category.value = category;
   form.date.value = new Date().toISOString().slice(0, 10);
   $('#modal-title').textContent = category === 'disponivel'
     ? 'Estou disponível para tirar serviço'
     : 'Estou procurando alguém para o serviço';
   $('#shift-custom-wrap').classList.add('hidden');
+  showError('#modal-error', '');
+  $('#modal').classList.remove('hidden');
+}
+
+function openEditModal(id) {
+  const l = listings.find(x => x.id === id);
+  if (!l) return;
+  const form = $('#listing-form');
+  form.reset();
+  form.dataset.editingId = id;
+  form.category.value = l.category;
+  form.date.value = l.date;
+  form.price.value = l.price;
+  form.note.value = l.note || '';
+  if (['diurno', 'noturno', '24h'].includes(l.shift)) {
+    form.shift.value = l.shift;
+    $('#shift-custom-wrap').classList.add('hidden');
+  } else {
+    form.shift.value = 'outro';
+    form.shiftCustom.value = l.shift;
+    $('#shift-custom-wrap').classList.remove('hidden');
+  }
+  $('#modal-title').textContent = 'Editar anúncio';
+  form.querySelector('button[type="submit"]').textContent = 'Salvar alterações';
   showError('#modal-error', '');
   $('#modal').classList.remove('hidden');
 }
@@ -294,17 +325,30 @@ $('#listing-form').addEventListener('submit', async e => {
   const shift = f.get('shift') === 'outro'
     ? String(f.get('shiftCustom') || '').trim()
     : f.get('shift');
+  const editingId = e.target.dataset.editingId;
   try {
-    await api('/api/listings', {
-      method: 'POST',
-      body: JSON.stringify({
-        category: f.get('category'),
-        date: f.get('date'),
-        shift,
-        price: Number(f.get('price')),
-        note: f.get('note'),
-      }),
-    });
+    if (editingId) {
+      await api(`/api/listings/${editingId}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          date: f.get('date'),
+          shift,
+          price: Number(f.get('price')),
+          note: f.get('note'),
+        }),
+      });
+    } else {
+      await api('/api/listings', {
+        method: 'POST',
+        body: JSON.stringify({
+          category: f.get('category'),
+          date: f.get('date'),
+          shift,
+          price: Number(f.get('price')),
+          note: f.get('note'),
+        }),
+      });
+    }
     closeModal();
     activeTab = f.get('category');
     document.querySelectorAll('.tab').forEach(t =>
