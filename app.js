@@ -34,6 +34,7 @@ const typeLabel = t => (t === 'extraordinario' ? 'Extraordinário' : 'Ordinário
 function showAuth() {
   $('#auth-screen').classList.remove('hidden');
   $('#app-screen').classList.add('hidden');
+  if (typeof stopNotifications === 'function') stopNotifications();
 }
 
 function updateWho() {
@@ -44,6 +45,7 @@ function showApp() {
   $('#auth-screen').classList.add('hidden');
   $('#app-screen').classList.remove('hidden');
   updateWho();
+  startNotifications();
 }
 
 function showError(sel, msg) {
@@ -413,6 +415,68 @@ $('#detail-modal').addEventListener('click', async e => {
   } catch (err) { showError('#app-error', err.message); closeDetail(); }
 });
 
+// ---------- Notificações ----------
+let notifications = [];
+let lastUnread = 0;
+let notificationsTimer = null;
+
+async function loadNotifications() {
+  try {
+    const data = await api('/api/notifications');
+    notifications = data.notifications;
+    const badge = $('#bell-badge');
+    badge.textContent = data.unread > 9 ? '9+' : String(data.unread);
+    badge.classList.toggle('hidden', data.unread === 0);
+    if (data.unread > lastUnread && lastUnread >= 0 && 'Notification' in window
+        && Notification.permission === 'granted') {
+      const newest = notifications.find(n => !n.read);
+      if (newest) new Notification('Permuta do Batalhão', { body: newest.text });
+    }
+    lastUnread = data.unread;
+  } catch { /* silencioso: tenta de novo no próximo ciclo */ }
+}
+
+function startNotifications() {
+  loadNotifications();
+  clearInterval(notificationsTimer);
+  notificationsTimer = setInterval(loadNotifications, 30000);
+}
+
+function stopNotifications() {
+  clearInterval(notificationsTimer);
+  notificationsTimer = null;
+  lastUnread = 0;
+  $('#bell-badge').classList.add('hidden');
+}
+
+$('#bell-btn').addEventListener('click', async () => {
+  await loadNotifications();
+  const list = $('#notifications-list');
+  list.innerHTML = notifications.length
+    ? notifications.map(n => `<div class="notification ${n.read ? '' : 'unread'}">${esc(n.text)}<span class="when">${new Date(n.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></div>`).join('')
+    : '<p class="notifications-empty">Nenhuma notificação por aqui ainda.</p>';
+  const enableBtn = $('#enable-browser-notifications');
+  enableBtn.classList.toggle('hidden',
+    !('Notification' in window) || Notification.permission !== 'default');
+  $('#notifications-modal').classList.remove('hidden');
+  if (notifications.some(n => !n.read)) {
+    try { await api('/api/notifications/read', { method: 'POST' }); } catch { /* ok */ }
+    lastUnread = 0;
+    $('#bell-badge').classList.add('hidden');
+  }
+});
+
+$('#notifications-close').addEventListener('click', () => {
+  $('#notifications-modal').classList.add('hidden');
+});
+$('#notifications-modal').addEventListener('click', e => {
+  if (e.target.id === 'notifications-modal') e.target.classList.add('hidden');
+});
+$('#enable-browser-notifications').addEventListener('click', async () => {
+  if ('Notification' in window) await Notification.requestPermission();
+  $('#enable-browser-notifications').classList.add('hidden');
+});
+
 // ---------- Novo anúncio ----------
 function openModal(category) {
   const form = $('#listing-form');
@@ -466,6 +530,11 @@ $('#shift-select').addEventListener('change', e => {
 
 $('#listing-form').addEventListener('submit', async e => {
   e.preventDefault();
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  if (submitBtn.disabled) return;
+  submitBtn.disabled = true;
+  const originalText = submitBtn.textContent;
+  submitBtn.textContent = 'Publicando…';
   const f = new FormData(e.target);
   const shift = f.get('shift') === 'outro'
     ? String(f.get('shiftCustom') || '').trim()
@@ -502,6 +571,7 @@ $('#listing-form').addEventListener('submit', async e => {
       t.classList.toggle('active', t.dataset.tab === activeTab));
     await loadListings();
   } catch (err) { showError('#modal-error', err.message); }
+  finally { submitBtn.disabled = false; submitBtn.textContent = originalText; }
 });
 
 // ---------- Perfil ----------
