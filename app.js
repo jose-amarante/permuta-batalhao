@@ -200,7 +200,7 @@ function cardHtml(l) {
     ? `<img class="avatar" src="${esc(l.ownerPhoto)}" alt="">`
     : `<span class="avatar avatar-initial">${esc((l.ownerName || '?').trim().charAt(0).toUpperCase())}</span>`;
 
-  return `<article class="card ${l.mine ? 'mine' : ''}">
+  return `<article class="card ${l.mine ? 'mine' : ''}" data-card-id="${l.id}">
     <div class="card-head">
       <span class="name">${avatar}<span>${esc(l.ownerName)}${tags}</span></span>
       <span class="price">${money(l.price)}</span>
@@ -247,7 +247,11 @@ function render() {
 // Ações nos cartões (delegação de eventos)
 $('#cards').addEventListener('click', async e => {
   const btn = e.target.closest('button[data-action]');
-  if (!btn) return;
+  if (!btn) {
+    const card = e.target.closest('article[data-card-id]');
+    if (card && !e.target.closest('input, a')) openDetail(card.dataset.cardId);
+    return;
+  }
   const { action, id } = btn.dataset;
   try {
     if (action === 'negotiate-toggle') {
@@ -284,6 +288,124 @@ $('#clear-examples').addEventListener('click', async () => {
     await api('/api/clear-examples', { method: 'POST' });
     await loadListings();
   } catch (err) { showError('#app-error', err.message); }
+});
+
+// ---------- Detalhe do anúncio ----------
+function whatsappLink(l) {
+  const digits = String(l.ownerContact || '').replace(/\D/g, '');
+  if (digits.length < 10) return null;
+  const number = digits.length <= 11 ? '55' + digits : digits;
+  const category = l.category === 'disponivel'
+    ? 'vi seu anúncio de disponibilidade' : 'vi seu anúncio procurando alguém';
+  const text = `Olá, ${l.ownerName}! ${category} para o serviço de ${fmtDate(l.date)} (${shiftLabel(l.shift)}) por ${money(l.price)} no app Permuta do Batalhão. Podemos conversar?`;
+  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+}
+
+function openDetail(id) {
+  const l = listings.find(x => x.id === id);
+  if (!l) return;
+  const avatar = l.ownerPhoto
+    ? `<img class="avatar" src="${esc(l.ownerPhoto)}" alt="">`
+    : `<span class="avatar avatar-initial">${esc((l.ownerName || '?').trim().charAt(0).toUpperCase())}</span>`;
+  const category = l.category === 'disponivel'
+    ? 'Disponível para tirar serviço' : 'Procurando alguém para o serviço';
+
+  let statusInfo = '';
+  if (l.status === 'fechado') {
+    statusInfo = `<p class="closed-info">Fechado com ${esc(l.closedByName)} por ${money(l.closedPrice)}</p>`;
+  }
+
+  let actions = '';
+  if (l.status === 'aberto' && !l.mine) {
+    const wa = whatsappLink(l);
+    actions = `<div class="detail-actions">
+      <button class="btn-accept" data-daction="accept" type="button">Aceitar por ${money(l.price)}</button>
+      <button class="btn-negotiate" data-daction="negotiate-toggle" type="button">Negociar</button>
+      <div class="negotiate-row hidden" id="detail-negotiate-row">
+        <input type="number" min="0" step="1" inputmode="numeric" placeholder="Seu valor (R$)" id="detail-negotiate-input">
+        <button data-daction="negotiate-send" type="button">Enviar proposta</button>
+      </div>
+      ${wa
+        ? `<a class="btn-whatsapp" href="${wa}" target="_blank" rel="noopener">Entrar em contato (WhatsApp)</a>`
+        : '<span class="btn-whatsapp disabled">Sem contato cadastrado</span>'}
+    </div>`;
+  } else if (l.mine && l.status === 'aberto') {
+    actions = `<div class="detail-actions">
+      <button class="btn-neutral" data-daction="edit" type="button">Editar anúncio</button>
+      <button class="btn-danger" data-daction="delete" type="button">Excluir anúncio</button>
+    </div>`;
+  }
+
+  const proposals = l.proposals.length
+    ? `<div class="proposals"><h4>Propostas</h4>${l.proposals.map(p => proposalHtml(l, p)).join('')}</div>`
+    : '';
+
+  $('#detail-box').innerHTML = `
+    <div class="detail-head">
+      ${avatar}
+      <div>
+        <div class="detail-name">${esc(l.ownerName)}${l.mine ? '<span class="tag mine-tag">Meu anúncio</span>' : ''}</div>
+        <div class="detail-category">${category}</div>
+      </div>
+    </div>
+    <div class="detail-rows">
+      <div class="row"><span class="label">Data do serviço</span><span class="value">${fmtDate(l.date)}</span></div>
+      <div class="row"><span class="label">Turno</span><span class="value">${esc(shiftLabel(l.shift))}</span></div>
+      <div class="row"><span class="label">Preço</span><span class="detail-price">${money(l.price)}</span></div>
+      ${l.ownerContact ? `<div class="row"><span class="label">Contato</span><span class="value">${esc(l.ownerContact)}</span></div>` : ''}
+      ${l.note ? `<div class="row"><span class="label">Observação</span><span class="value">${esc(l.note)}</span></div>` : ''}
+    </div>
+    ${statusInfo}
+    ${proposals}
+    ${actions}
+    <div class="detail-actions">
+      <button class="ghost" data-daction="close" type="button">Fechar</button>
+    </div>`;
+  $('#detail-box').dataset.listingId = id;
+  $('#detail-modal').classList.remove('hidden');
+}
+
+function closeDetail() { $('#detail-modal').classList.add('hidden'); }
+
+$('#detail-modal').addEventListener('click', async e => {
+  if (e.target.id === 'detail-modal') { closeDetail(); return; }
+  const btn = e.target.closest('button[data-daction], button[data-action]');
+  if (!btn) return;
+  const id = $('#detail-box').dataset.listingId;
+  const daction = btn.dataset.daction;
+  const action = btn.dataset.action;
+  try {
+    if (daction === 'close') { closeDetail(); return; }
+    if (daction === 'negotiate-toggle') {
+      document.getElementById('detail-negotiate-row').classList.toggle('hidden');
+      document.getElementById('detail-negotiate-input').focus();
+      return;
+    }
+    if (daction === 'edit') { closeDetail(); openEditModal(id); return; }
+    if (daction === 'accept') {
+      if (!confirm('Aceitar este anúncio e fechar a permuta pelo preço anunciado?')) return;
+      await api(`/api/listings/${id}/accept`, { method: 'POST' });
+    } else if (daction === 'negotiate-send') {
+      const price = Number(document.getElementById('detail-negotiate-input').value);
+      if (!Number.isFinite(price) || price < 0) { showError('#app-error', 'Informe um valor válido para a proposta.'); return; }
+      await api(`/api/listings/${id}/proposals`, { method: 'POST', body: JSON.stringify({ price }) });
+    } else if (daction === 'delete') {
+      if (!confirm('Excluir seu anúncio? Ele some de vez.')) return;
+      await api(`/api/listings/${id}`, { method: 'DELETE' });
+      closeDetail();
+      await loadListings();
+      return;
+    } else if (action === 'proposal-accept') {
+      if (!confirm('Aceitar esta proposta e fechar a permuta?')) return;
+      await api(`/api/proposals/${btn.dataset.id}/accept`, { method: 'POST' });
+    } else if (action === 'proposal-reject') {
+      await api(`/api/proposals/${btn.dataset.id}/reject`, { method: 'POST' });
+    } else {
+      return;
+    }
+    await loadListings();
+    openDetail(id);
+  } catch (err) { showError('#app-error', err.message); closeDetail(); }
 });
 
 // ---------- Novo anúncio ----------
