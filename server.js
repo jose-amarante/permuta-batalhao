@@ -74,6 +74,15 @@ async function initDb(pool) {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS photo text;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS contact text;
     ALTER TABLE listings ADD COLUMN IF NOT EXISTS service_type text NOT NULL DEFAULT 'ordinario';
+    CREATE TABLE IF NOT EXISTS notifications (
+      id text PRIMARY KEY,
+      user_id text NOT NULL,
+      type text NOT NULL,
+      text text NOT NULL,
+      listing_id text,
+      is_read boolean NOT NULL DEFAULT false,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
   `);
 }
 
@@ -318,7 +327,32 @@ function createApp(pool) {
     };
   }
 
+  async function notify(userId, type, text, listingId) {
+    if (!userId) return;
+    await pool.query(
+      'INSERT INTO notifications (id, user_id, type, text, listing_id) VALUES ($1, $2, $3, $4, $5)',
+      [uid(), userId, type, text, listingId || null]
+    );
+  }
+
+  const fmtDateBR = iso => {
+    const [y, m, d] = String(iso).split('-');
+    return `${d}/${m}/${y}`;
+  };
+  const moneyBR = v => 'R$ ' + Number(v).toLocaleString('pt-BR');
+
+  // Anúncio aberto com a data passada some automaticamente
+  async function deleteExpiredListings() {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    await pool.query(
+      `DELETE FROM proposals WHERE listing_id IN
+         (SELECT id FROM listings WHERE status = 'aberto' AND date < $1)`, [today]);
+    await pool.query(
+      `DELETE FROM listings WHERE status = 'aberto' AND date < $1`, [today]);
+  }
+
   app.get('/api/listings', requireAuth, wrap(async (req, res) => {
+    await deleteExpiredListings();
     const { rows } = await pool.query(
       `SELECT l.*, u.photo AS owner_photo, u.contact AS owner_contact
          FROM listings l LEFT JOIN users u ON u.id = l.owner_id
@@ -367,12 +401,35 @@ function createApp(pool) {
     if (!Number.isFinite(price) || price < 0) {
       return res.status(400).json({ error: 'Informe um preço válido em R$.' });
     }
+    // Toque duplo / reenvio: anúncio idêntico e aberto criado há pouco é o mesmo
+    const dup = await pool.query(
+      `SELECT * FROM listings
+        WHERE owner_id = $1 AND category = $2 AND date = $3 AND shift = $4
+          AND price = $5 AND note = $6 AND service_type = $7 AND status = 'aberto'
+          AND created_at > now() - interval '5 minutes'
+        ORDER BY created_at DESC LIMIT 1`,
+      [req.user.id, category, date, shift, price, note, serviceType]
+    );
+    if (dup.rows[0]) {
+      return res.status(200).json({
+        listing: await listingView(listingFromRow(dup.rows[0]), req.user), duplicate: true,
+      });
+    }
     const { rows } = await pool.query(
       `INSERT INTO listings (id, owner_id, owner_name, category, date, shift, price, note, service_type)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
       [uid(), req.user.id, req.user.name, category, date, shift, price, note, serviceType]
     );
-    res.status(201).json({ listing: await listingView(listingFromRow(rows[0]), req.user) });
+    const created = listingFromRow(rows[0]);
+    const catLabel = category === 'disponivel' ? 'está disponível' : 'está procurando alguém';
+    const typeLabel = serviceType === 'extraordinario' ? 'extraordinário' : 'ordinário';
+    const others = await pool.query('SELECT id FROM users WHERE id <> $1', [req.user.id]);
+    for (const u of others.rows) {
+      await notify(u.id, 'novo-anuncio',
+        `Nova solicitação: ${req.user.name} ${catLabel} para o serviço ${typeLabel} de ${fmtDateBR(date)} por ${moneyBR(price)}.`,
+        created.id);
+    }
+    res.status(201).json({ listing: await listingView(created, req.user) });
   }));
 
   async function findListing(req, res) {
@@ -410,6 +467,9 @@ function createApp(pool) {
       return res.status(409).json({ error: 'Este anúncio não está mais aberto.' });
     }
     const closed = await closeListing(listing, req.user, listing.price);
+    await notify(listing.ownerId, 'aceita',
+      `${req.user.name} aceitou seu anúncio do serviço de ${fmtDateBR(listing.date)} por ${moneyBR(listing.price)}. Permuta fechada!`,
+      listing.id);
     res.json({ listing: await listingView(closed, req.user) });
   }));
 
@@ -485,6 +545,9 @@ function createApp(pool) {
         'UPDATE proposals SET price = $2, created_at = now() WHERE id = $1 RETURNING *',
         [existing.rows[0].id, price]
       );
+      await notify(listing.ownerId, 'proposta',
+        `${req.user.name} atualizou a proposta para ${moneyBR(price)} no seu anúncio de ${fmtDateBR(listing.date)}.`,
+        listing.id);
       return res.json({ proposal: proposalFromRow(rows[0]), updated: true });
     }
     const { rows } = await pool.query(
@@ -492,6 +555,9 @@ function createApp(pool) {
        VALUES ($1, $2, $3, $4, $5) RETURNING *`,
       [uid(), listing.id, req.user.id, req.user.name, price]
     );
+    await notify(listing.ownerId, 'proposta',
+      `Nova solicitação: ${req.user.name} propôs ${moneyBR(price)} no seu anúncio de ${fmtDateBR(listing.date)}.`,
+      listing.id);
     res.status(201).json({ proposal: proposalFromRow(rows[0]) });
   }));
 
@@ -519,6 +585,9 @@ function createApp(pool) {
     const closed = await closeListing(
       listing, { id: proposal.fromId, name: proposal.fromName }, proposal.price
     );
+    await notify(proposal.fromId, 'aceita',
+      `${req.user.name} aceitou sua proposta de ${moneyBR(proposal.price)} para o serviço de ${fmtDateBR(listing.date)}. Permuta fechada!`,
+      listing.id);
     res.json({ listing: await listingView(closed, req.user) });
   }));
 
@@ -533,6 +602,29 @@ function createApp(pool) {
       return res.status(409).json({ error: 'Esta proposta não está mais pendente.' });
     }
     await pool.query(`UPDATE proposals SET status = 'recusada' WHERE id = $1`, [proposal.id]);
+    await notify(proposal.fromId, 'recusada',
+      `${req.user.name} recusou sua proposta de ${moneyBR(proposal.price)} para o serviço de ${fmtDateBR(listing.date)}.`,
+      listing.id);
+    res.json({ ok: true });
+  }));
+
+  app.get('/api/notifications', requireAuth, wrap(async (req, res) => {
+    const { rows } = await pool.query(
+      `SELECT * FROM notifications WHERE user_id = $1
+        ORDER BY created_at DESC LIMIT 50`, [req.user.id]);
+    res.json({
+      notifications: rows.map(n => ({
+        id: n.id, type: n.type, text: n.text, listingId: n.listing_id,
+        read: n.is_read, createdAt: iso(n.created_at),
+      })),
+      unread: rows.filter(n => !n.is_read).length,
+    });
+  }));
+
+  app.post('/api/notifications/read', requireAuth, wrap(async (req, res) => {
+    await pool.query(
+      'UPDATE notifications SET is_read = true WHERE user_id = $1 AND NOT is_read',
+      [req.user.id]);
     res.json({ ok: true });
   }));
 
