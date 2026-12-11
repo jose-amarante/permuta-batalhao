@@ -28,6 +28,7 @@ function fmtDate(iso) {
 }
 
 const shiftLabel = s => ({ diurno: 'Diurno', noturno: 'Noturno', '24h': '24h' }[s] || s);
+const typeLabel = t => (t === 'extraordinario' ? 'Extraordinário' : 'Ordinário');
 
 // ---------- Telas ----------
 function showAuth() {
@@ -128,10 +129,12 @@ document.querySelectorAll('.tab').forEach(tab => {
 
 $('#search').addEventListener('input', render);
 $('#shift-filter').addEventListener('change', render);
+$('#type-filter').addEventListener('change', render);
 
 function visibleListings() {
   const q = $('#search').value.trim().toLowerCase();
   const shift = $('#shift-filter').value;
+  const type = $('#type-filter').value;
   return listings.filter(l => {
     if (activeTab === 'fechados') {
       if (l.status !== 'fechado') return false;
@@ -141,6 +144,7 @@ function visibleListings() {
       if (l.status === 'cancelado') return false;
     }
     if (shift && l.shift !== shift) return false;
+    if (type && (l.serviceType || 'ordinario') !== type) return false;
     if (q && !(l.ownerName.toLowerCase().includes(q) || (l.note || '').toLowerCase().includes(q))) return false;
     return true;
   });
@@ -205,7 +209,7 @@ function cardHtml(l) {
       <span class="name">${avatar}<span>${esc(l.ownerName)}${tags}</span></span>
       <span class="price">${money(l.price)}</span>
     </div>
-    <p class="meta">${fmtDate(l.date)} · ${esc(shiftLabel(l.shift))}</p>
+    <p class="meta">${fmtDate(l.date)} · ${esc(shiftLabel(l.shift))} · ${typeLabel(l.serviceType)}</p>
     ${l.ownerContact ? `<p class="contact">Contato: ${esc(l.ownerContact)}</p>` : ''}
     ${l.note ? `<p class="note">${esc(l.note)}</p>` : ''}
     ${statusInfo}
@@ -297,7 +301,7 @@ function whatsappLink(l) {
   const number = digits.length <= 11 ? '55' + digits : digits;
   const category = l.category === 'disponivel'
     ? 'vi seu anúncio de disponibilidade' : 'vi seu anúncio procurando alguém';
-  const text = `Olá, ${l.ownerName}! ${category} para o serviço de ${fmtDate(l.date)} (${shiftLabel(l.shift)}) por ${money(l.price)} no app Permuta do Batalhão. Podemos conversar?`;
+  const text = `Olá, ${l.ownerName}! ${category} para o serviço ${typeLabel(l.serviceType).toLowerCase()} de ${fmtDate(l.date)} (${shiftLabel(l.shift)}) por ${money(l.price)} no app Permuta do Batalhão. Podemos conversar?`;
   return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 }
 
@@ -351,6 +355,7 @@ function openDetail(id) {
     <div class="detail-rows">
       <div class="row"><span class="label">Data do serviço</span><span class="value">${fmtDate(l.date)}</span></div>
       <div class="row"><span class="label">Turno</span><span class="value">${esc(shiftLabel(l.shift))}</span></div>
+      <div class="row"><span class="label">Tipo de serviço</span><span class="value">${typeLabel(l.serviceType)}</span></div>
       <div class="row"><span class="label">Preço</span><span class="detail-price">${money(l.price)}</span></div>
       ${l.ownerContact ? `<div class="row"><span class="label">Contato</span><span class="value">${esc(l.ownerContact)}</span></div>` : ''}
       ${l.note ? `<div class="row"><span class="label">Observação</span><span class="value">${esc(l.note)}</span></div>` : ''}
@@ -431,6 +436,7 @@ function openEditModal(id) {
   form.reset();
   form.dataset.editingId = id;
   form.category.value = l.category;
+  form.serviceType.value = l.serviceType || 'ordinario';
   form.date.value = l.date;
   form.price.value = l.price;
   form.note.value = l.note || '';
@@ -472,6 +478,7 @@ $('#listing-form').addEventListener('submit', async e => {
         body: JSON.stringify({
           date: f.get('date'),
           shift,
+          serviceType: f.get('serviceType'),
           price: Number(f.get('price')),
           note: f.get('note'),
         }),
@@ -483,6 +490,7 @@ $('#listing-form').addEventListener('submit', async e => {
           category: f.get('category'),
           date: f.get('date'),
           shift,
+          serviceType: f.get('serviceType'),
           price: Number(f.get('price')),
           note: f.get('note'),
         }),
