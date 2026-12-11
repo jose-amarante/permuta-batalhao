@@ -168,3 +168,12 @@ label input, label select, label textarea { margin-top: 6px; font-weight: 400; }
 }
 .btn-whatsapp { background: #22c55e; color: #052e16; }
 .btn-whatsapp.disabled { background: #e2e8f0; color: #94a3b8; pointer-events: none; }
+
+.type-toggle { display: flex; gap: 8px; margin: -6px 0 14px; }
+.type-toggle label { flex: 1; margin: 0; }
+.type-toggle input { display: none; }
+.type-toggle span {
+  display: block; text-align: center; padding: 12px 6px; font-weight: 700;
+  border: 1px solid #c4ced8; border-radius: 10px; background: #fff; color: #334155;
+}
+.type-toggle input:checked + span { background: #14532d; border-color: #14532d; color: #fff; }
