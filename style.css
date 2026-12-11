@@ -150,3 +150,21 @@ label input, label select, label textarea { margin-top: 6px; font-weight: 400; }
   padding: 10px 16px; border-radius: 10px; cursor: pointer; margin: 0;
 }
 .profile-photo-actions .ghost.small { margin: 0; }
+
+.card { cursor: pointer; }
+.detail-head { display: flex; align-items: center; gap: 12px; }
+.detail-head .avatar { width: 56px; height: 56px; font-size: 24px; }
+.detail-name { font-weight: 800; font-size: 20px; }
+.detail-category { color: #475569; font-size: 14px; margin-top: 2px; }
+.detail-rows { margin: 18px 0; display: grid; gap: 10px; font-size: 15px; }
+.detail-rows .row { display: flex; justify-content: space-between; gap: 12px; }
+.detail-rows .label { color: #64748b; }
+.detail-rows .value { font-weight: 700; text-align: right; }
+.detail-price { font-weight: 800; font-size: 22px; color: #14532d; }
+.detail-actions { display: grid; gap: 10px; margin-top: 16px; }
+.detail-actions button, .detail-actions a {
+  display: block; text-align: center; padding: 14px; font-weight: 700;
+  border-radius: 12px; text-decoration: none; font-size: 16px;
+}
+.btn-whatsapp { background: #22c55e; color: #052e16; }
+.btn-whatsapp.disabled { background: #e2e8f0; color: #94a3b8; pointer-events: none; }
