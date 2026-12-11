@@ -73,6 +73,7 @@ async function initDb(pool) {
   await pool.query(`
     ALTER TABLE users ADD COLUMN IF NOT EXISTS photo text;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS contact text;
+    ALTER TABLE listings ADD COLUMN IF NOT EXISTS service_type text NOT NULL DEFAULT 'ordinario';
   `);
 }
 
@@ -101,6 +102,7 @@ function listingFromRow(r) {
   return {
     id: r.id, ownerId: r.owner_id, ownerName: r.owner_name,
     category: r.category, date: r.date, shift: r.shift,
+    serviceType: r.service_type || 'ordinario',
     price: num(r.price), note: r.note, status: r.status,
     closedById: r.closed_by_id, closedByName: r.closed_by_name,
     closedPrice: num(r.closed_price), isExample: r.is_example,
@@ -351,6 +353,10 @@ function createApp(pool) {
     const shift = String(req.body.shift || '').trim();
     const price = Number(req.body.price);
     const note = String(req.body.note || '').trim().slice(0, 280);
+    const serviceType = String(req.body.serviceType || 'ordinario').trim();
+    if (!['ordinario', 'extraordinario'].includes(serviceType)) {
+      return res.status(400).json({ error: 'Escolha o tipo de serviço: ordinário ou extraordinário.' });
+    }
     if (!['disponivel', 'procurando'].includes(category)) {
       return res.status(400).json({ error: 'Escolha a categoria: Disponível ou Procurando.' });
     }
@@ -362,9 +368,9 @@ function createApp(pool) {
       return res.status(400).json({ error: 'Informe um preço válido em R$.' });
     }
     const { rows } = await pool.query(
-      `INSERT INTO listings (id, owner_id, owner_name, category, date, shift, price, note)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-      [uid(), req.user.id, req.user.name, category, date, shift, price, note]
+      `INSERT INTO listings (id, owner_id, owner_name, category, date, shift, price, note, service_type)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+      [uid(), req.user.id, req.user.name, category, date, shift, price, note, serviceType]
     );
     res.status(201).json({ listing: await listingView(listingFromRow(rows[0]), req.user) });
   }));
@@ -436,6 +442,10 @@ function createApp(pool) {
     const shift = String(req.body.shift || '').trim();
     const price = Number(req.body.price);
     const note = String(req.body.note || '').trim().slice(0, 280);
+    const serviceType = String(req.body.serviceType || listing.serviceType || 'ordinario').trim();
+    if (!['ordinario', 'extraordinario'].includes(serviceType)) {
+      return res.status(400).json({ error: 'Escolha o tipo de serviço: ordinário ou extraordinário.' });
+    }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return res.status(400).json({ error: 'Informe a data do serviço.' });
     }
@@ -444,9 +454,9 @@ function createApp(pool) {
       return res.status(400).json({ error: 'Informe um preço válido em R$.' });
     }
     const { rows } = await pool.query(
-      `UPDATE listings SET date = $2, shift = $3, price = $4, note = $5
+      `UPDATE listings SET date = $2, shift = $3, price = $4, note = $5, service_type = $6
         WHERE id = $1 RETURNING *`,
-      [listing.id, date, shift, price, note]
+      [listing.id, date, shift, price, note, serviceType]
     );
     res.json({ listing: await listingView(listingFromRow(rows[0]), req.user) });
   }));
