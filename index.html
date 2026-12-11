@@ -63,6 +63,11 @@
 
   <div class="filters" id="filters">
     <input id="search" type="search" placeholder="Buscar por nome ou observação…">
+    <select id="type-filter">
+      <option value="">Todos os tipos</option>
+      <option value="ordinario">Ordinário</option>
+      <option value="extraordinario">Extraordinário</option>
+    </select>
     <select id="shift-filter">
       <option value="">Todos os turnos</option>
       <option value="diurno">Diurno</option>
@@ -128,6 +133,11 @@
     <h2 id="modal-title">Novo anúncio</h2>
     <form id="listing-form">
       <input type="hidden" name="category">
+      <label>Tipo de serviço</label>
+      <div class="type-toggle">
+        <label><input type="radio" name="serviceType" value="ordinario" checked><span>Ordinário</span></label>
+        <label><input type="radio" name="serviceType" value="extraordinario"><span>Extraordinário</span></label>
+      </div>
       <label>Data do serviço
         <input name="date" type="date" required>
       </label>
