@@ -58,9 +58,10 @@
     <button class="tab active" data-tab="disponivel" type="button">Disponíveis <span id="count-disponivel" class="badge"></span></button>
     <button class="tab" data-tab="procurando" type="button">Procurando <span id="count-procurando" class="badge"></span></button>
     <button class="tab" data-tab="fechados" type="button">Fechados <span id="count-fechados" class="badge"></span></button>
+    <button class="tab" data-tab="perfil" type="button">Perfil</button>
   </nav>
 
-  <div class="filters">
+  <div class="filters" id="filters">
     <input id="search" type="search" placeholder="Buscar por nome ou observação…">
     <select id="shift-filter">
       <option value="">Todos os turnos</option>
@@ -70,7 +71,7 @@
     </select>
   </div>
 
-  <div class="actions">
+  <div class="actions" id="actions">
     <button id="new-disponivel" class="primary" type="button">Estou disponível</button>
     <button id="new-procurando" class="secondary" type="button">Estou procurando</button>
   </div>
@@ -79,6 +80,46 @@
   <p id="app-error" class="error hidden"></p>
   <main id="cards" class="cards"></main>
   <p id="empty" class="empty hidden"></p>
+
+  <!-- Perfil -->
+  <section id="profile-section" class="profile hidden">
+    <form id="profile-form" class="profile-card">
+      <h2>Editar perfil</h2>
+      <div class="profile-photo-row">
+        <div id="profile-avatar"></div>
+        <div class="profile-photo-actions">
+          <label class="photo-btn" for="photo-input">Escolher foto</label>
+          <input id="photo-input" type="file" accept="image/*" class="hidden">
+          <button id="photo-remove" class="ghost small" type="button">Remover foto</button>
+        </div>
+      </div>
+      <label>Nome (posto/graduação e nome de guerra)
+        <input name="name" placeholder="Ex.: Sgt Almeida" required>
+      </label>
+      <label>Contato
+        <input name="contact" maxlength="60" placeholder="Ex.: WhatsApp (91) 99999-9999">
+      </label>
+      <p id="profile-error" class="error hidden"></p>
+      <p id="profile-success" class="success hidden"></p>
+      <button class="primary" type="submit">Salvar perfil</button>
+    </form>
+
+    <form id="password-form" class="profile-card">
+      <h2>Trocar senha</h2>
+      <label>Senha atual
+        <span class="password-wrap"><input name="currentPassword" type="password" autocomplete="current-password" required><button class="toggle-password" type="button" aria-label="Mostrar senha">Mostrar</button></span>
+      </label>
+      <label>Nova senha
+        <span class="password-wrap"><input name="newPassword" type="password" autocomplete="new-password" minlength="4" required><button class="toggle-password" type="button" aria-label="Mostrar senha">Mostrar</button></span>
+      </label>
+      <label>Confirmar nova senha
+        <span class="password-wrap"><input name="confirmPassword" type="password" autocomplete="new-password" minlength="4" required><button class="toggle-password" type="button" aria-label="Mostrar senha">Mostrar</button></span>
+      </label>
+      <p id="password-error" class="error hidden"></p>
+      <p id="password-success" class="success hidden"></p>
+      <button class="primary" type="submit">Trocar senha</button>
+    </form>
+  </section>
 </section>
 
 <!-- Formulário de novo anúncio -->
