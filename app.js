@@ -35,13 +35,23 @@ function showAuth() {
   $('#app-screen').classList.add('hidden');
 }
 
-function showApp() {
-  $('#auth-screen').classList.add('hidden');
-  $('#app-screen').classList.remove('hidden');
+function updateWho() {
   $('#who').textContent = `${me.name} · matrícula ${me.matricula}`;
 }
 
+function showApp() {
+  $('#auth-screen').classList.add('hidden');
+  $('#app-screen').classList.remove('hidden');
+  updateWho();
+}
+
 function showError(sel, msg) {
+  const el = $(sel);
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+}
+
+function showSuccess(sel, msg) {
   const el = $(sel);
   el.textContent = msg || '';
   el.classList.toggle('hidden', !msg);
@@ -111,6 +121,7 @@ document.querySelectorAll('.tab').forEach(tab => {
   tab.addEventListener('click', () => {
     activeTab = tab.dataset.tab;
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tab));
+    if (activeTab === 'perfil') fillProfile();
     render();
   });
 });
@@ -193,12 +204,17 @@ function cardHtml(l) {
     ? `<div class="proposals"><h4>Propostas</h4>${l.proposals.map(p => proposalHtml(l, p)).join('')}</div>`
     : '';
 
+  const avatar = l.ownerPhoto
+    ? `<img class="avatar" src="${esc(l.ownerPhoto)}" alt="">`
+    : `<span class="avatar avatar-initial">${esc((l.ownerName || '?').trim().charAt(0).toUpperCase())}</span>`;
+
   return `<article class="card ${l.mine ? 'mine' : ''}">
     <div class="card-head">
-      <span class="name">${esc(l.ownerName)}${tags}</span>
+      <span class="name">${avatar}<span>${esc(l.ownerName)}${tags}</span></span>
       <span class="price">${money(l.price)}</span>
     </div>
     <p class="meta">${fmtDate(l.date)} · ${esc(shiftLabel(l.shift))}</p>
+    ${l.ownerContact ? `<p class="contact">Contato: ${esc(l.ownerContact)}</p>` : ''}
     ${l.note ? `<p class="note">${esc(l.note)}</p>` : ''}
     ${statusInfo}
     ${actions}
@@ -211,6 +227,17 @@ function render() {
   $('#count-disponivel').textContent = open('disponivel');
   $('#count-procurando').textContent = open('procurando');
   $('#count-fechados').textContent = listings.filter(l => l.status === 'fechado').length;
+
+  const isProfile = activeTab === 'perfil';
+  $('#profile-section').classList.toggle('hidden', !isProfile);
+  for (const sel of ['#filters', '#actions', '#cards']) {
+    $(sel).classList.toggle('hidden', isProfile);
+  }
+  if (isProfile) {
+    $('#empty').classList.add('hidden');
+    $('#clear-examples').classList.add('hidden');
+    return;
+  }
 
   const visible = visibleListings();
   $('#cards').innerHTML = visible.map(cardHtml).join('');
@@ -355,6 +382,103 @@ $('#listing-form').addEventListener('submit', async e => {
       t.classList.toggle('active', t.dataset.tab === activeTab));
     await loadListings();
   } catch (err) { showError('#modal-error', err.message); }
+});
+
+// ---------- Perfil ----------
+let pendingPhoto; // undefined = não mexeu; null = remover; string = nova foto
+
+function profileAvatarHtml(photo, name) {
+  return photo
+    ? `<img class="profile-avatar" src="${esc(photo)}" alt="">`
+    : `<span class="profile-avatar avatar-initial">${esc((name || '?').trim().charAt(0).toUpperCase())}</span>`;
+}
+
+function fillProfile() {
+  const form = $('#profile-form');
+  form.name.value = me.name || '';
+  form.contact.value = me.contact || '';
+  pendingPhoto = undefined;
+  $('#profile-avatar').innerHTML = profileAvatarHtml(me.photo, me.name);
+  $('#photo-input').value = '';
+  $('#password-form').reset();
+  showError('#profile-error', ''); showSuccess('#profile-success', '');
+  showError('#password-error', ''); showSuccess('#password-success', '');
+}
+
+$('#photo-input').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    const scale = Math.min(1, 256 / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    pendingPhoto = canvas.toDataURL('image/jpeg', 0.85);
+    $('#profile-avatar').innerHTML = profileAvatarHtml(pendingPhoto, me.name);
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    showError('#profile-error', 'Não foi possível ler essa imagem. Tente outra foto.');
+  };
+  img.src = url;
+});
+
+$('#photo-remove').addEventListener('click', () => {
+  pendingPhoto = null;
+  $('#photo-input').value = '';
+  $('#profile-avatar').innerHTML = profileAvatarHtml(null, $('#profile-form').name.value);
+});
+
+$('#profile-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const body = { name: f.get('name'), contact: f.get('contact') };
+  if (pendingPhoto !== undefined) body.photo = pendingPhoto;
+  try {
+    const data = await api('/api/profile', { method: 'PUT', body: JSON.stringify(body) });
+    me = data.user;
+    pendingPhoto = undefined;
+    updateWho();
+    showError('#profile-error', '');
+    showSuccess('#profile-success', 'Perfil salvo.');
+    await loadListings(); // atualiza foto/contato/nome nos cartões
+  } catch (err) {
+    showSuccess('#profile-success', '');
+    showError('#profile-error', err.message);
+  }
+});
+
+$('#password-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const newPassword = String(f.get('newPassword') || '');
+  if (newPassword.length < 4) {
+    showError('#password-error', 'A nova senha precisa ter pelo menos 4 caracteres.');
+    return;
+  }
+  if (newPassword !== String(f.get('confirmPassword') || '')) {
+    showError('#password-error', 'A confirmação não confere com a nova senha.');
+    return;
+  }
+  try {
+    await api('/api/profile/password', {
+      method: 'POST',
+      body: JSON.stringify({
+        currentPassword: f.get('currentPassword'),
+        newPassword,
+      }),
+    });
+    e.target.reset();
+    showError('#password-error', '');
+    showSuccess('#password-success', 'Senha trocada com sucesso.');
+  } catch (err) {
+    showSuccess('#password-success', '');
+    showError('#password-error', err.message);
+  }
 });
 
 // Mostrar/ocultar senha
