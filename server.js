@@ -320,7 +320,9 @@ function createApp(pool) {
     const { rows } = await pool.query(
       `SELECT l.*, u.photo AS owner_photo, u.contact AS owner_contact
          FROM listings l LEFT JOIN users u ON u.id = l.owner_id
-        ORDER BY l.date, l.created_at`
+        WHERE l.status <> 'fechado' OR l.owner_id = $1 OR l.closed_by_id = $1
+        ORDER BY l.date, l.created_at`,
+      [req.user.id]
     );
     const proposals = await visibleProposals(req.user);
     const byListing = new Map();
@@ -405,34 +407,19 @@ function createApp(pool) {
     res.json({ listing: await listingView(closed, req.user) });
   }));
 
-  app.post('/api/listings/:id/cancel', requireAuth, wrap(async (req, res) => {
+  // Excluir o próprio anúncio (some de vez, com as propostas)
+  app.delete('/api/listings/:id', requireAuth, wrap(async (req, res) => {
     const listing = await findListing(req, res);
     if (!listing) return;
     if (listing.ownerId !== req.user.id) {
-      return res.status(403).json({ error: 'Só o dono pode cancelar o anúncio.' });
+      return res.status(403).json({ error: 'Só o dono pode excluir o anúncio.' });
     }
     if (listing.status === 'fechado') {
-      return res.status(409).json({ error: 'Permuta já fechada não pode ser cancelada.' });
+      return res.status(409).json({ error: 'Permuta já fechada não pode ser excluída.' });
     }
-    const { rows } = await pool.query(
-      `UPDATE listings SET status = 'cancelado' WHERE id = $1 RETURNING *`, [listing.id]
-    );
-    res.json({ listing: await listingView(listingFromRow(rows[0]), req.user) });
-  }));
-
-  app.post('/api/listings/:id/reopen', requireAuth, wrap(async (req, res) => {
-    const listing = await findListing(req, res);
-    if (!listing) return;
-    if (listing.ownerId !== req.user.id) {
-      return res.status(403).json({ error: 'Só o dono pode reabrir o anúncio.' });
-    }
-    if (listing.status !== 'cancelado') {
-      return res.status(409).json({ error: 'Só anúncio cancelado pode ser reaberto.' });
-    }
-    const { rows } = await pool.query(
-      `UPDATE listings SET status = 'aberto' WHERE id = $1 RETURNING *`, [listing.id]
-    );
-    res.json({ listing: await listingView(listingFromRow(rows[0]), req.user) });
+    await pool.query('DELETE FROM proposals WHERE listing_id = $1', [listing.id]);
+    await pool.query('DELETE FROM listings WHERE id = $1', [listing.id]);
+    res.json({ ok: true });
   }));
 
   // Editar o próprio anúncio (data, turno, preço e observação)
